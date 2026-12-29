@@ -39,7 +39,7 @@ jobs:
           node patch.mjs ../src/main.js
           cp ../src/main.js ../src/icon.png . && mv ../src/app app
       - name: Yig'ish
-        run: cd build && npx electron-builder --win --${{ matrix.arch }} --publish never && mkdir ../out && mv release/Premium-Avtotest-Setup-*.exe "../out/${{ matrix.file }}"
+        run: cd build && env -u CI -u GITHUB_ACTIONS -u GITHUB_REPOSITORY -u GH_TOKEN -u GH_REPO npx electron-builder --win --${{ matrix.arch }} --publish never && mkdir ../out && mv release/Premium-Avtotest-Setup-*.exe "../out/${{ matrix.file }}"
       - name: Eskisining ustiga o'rnatib tekshirish
         shell: pwsh
         run: |
