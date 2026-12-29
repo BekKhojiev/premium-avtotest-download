@@ -1,0 +1,51 @@
+{
+  "name": "premium-avtotest",
+  "productName": "Premium Avtotest",
+  "version": "1.0.2",
+  "description": "Premium Avtomaktab — avtotestlar (offline)",
+  "author": "Premium Avtomaktab",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64"
+  },
+  "build": {
+    "appId": "uz.premium.avtotest",
+    "productName": "Premium Avtotest",
+    "files": [
+      "main.js",
+      "app/**/*",
+      "icon.png"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Premium Avtotest",
+      "artifactName": "Premium-Avtotest-Setup-${version}-${arch}.${ext}"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    },
+    "directories": {
+      "output": "release"
+    }
+  },
+  "devDependencies": {
+    "electron": "38.8.6",
+    "electron-builder": "26.15.3",
+    "@electron/asar": "3.4.1"
+  }
+}

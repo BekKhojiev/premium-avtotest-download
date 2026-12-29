@@ -1,0 +1,83 @@
+name: Windows o'rnatuvchisini yangilash
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release.yml', 'build/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: release
+env:
+  TAG: v1.0.2
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { arch: x64, file: Premium-Avtotest-Setup-1.0.2.exe, sha: da8f86149cf032cc1f85dec728e12aca3e13a4fc87fbe289e7664ff8b178c32a }
+          - { arch: ia32, file: Premium-Avtotest-Setup-1.0.2-32bit.exe, sha: da6048bfde76a0158c48d55761f09db099573bf5d1a9857d6ce0144ec9de5f97 }
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Eski o'rnatuvchini ochish
+        run: |
+          gh release download "$TAG" -p '${{ matrix.file }}' -D old
+          echo "${{ matrix.sha }}  old/${{ matrix.file }}" | sha256sum -c -
+          7z x -y -oouter "old/${{ matrix.file }}" >/dev/null
+          7z x -y -oinner outer/*PLUGINSDIR/app-*.7z >/dev/null
+          cd build
+          npm install --no-audit --no-fund
+          npx asar extract ../inner/resources/app.asar ../src
+          node patch.mjs ../src/main.js
+          cp ../src/main.js ../src/icon.png . && mv ../src/app app
+      - name: Yig'ish
+        run: cd build && npx electron-builder --win --${{ matrix.arch }} --publish never && mkdir ../out && mv release/Premium-Avtotest-Setup-*.exe "../out/${{ matrix.file }}"
+      - name: Eskisining ustiga o'rnatib tekshirish
+        shell: pwsh
+        run: |
+          function Install($f) {
+            $p = Start-Process (Resolve-Path $f) -ArgumentList '/S' -PassThru
+            if (-not $p.WaitForExit(300000)) { throw "Osilib qoldi: $f" }
+            if ($p.ExitCode -ne 0) { throw "O'rnatish xatosi $($p.ExitCode): $f" }
+          }
+          function Find-App { Get-ChildItem 'C:\Program Files*\Premium Avtotest\Premium Avtotest.exe' | Select-Object -First 1 }
+          Install "old/${{ matrix.file }}"
+          $old = (Get-FileHash (Join-Path (Find-App).DirectoryName 'resources\app.asar')).Hash
+          Install "out/${{ matrix.file }}"
+          $exe = Find-App
+          if (-not $exe) { throw 'Dastur topilmadi' }
+          if ((Get-FileHash (Join-Path $exe.DirectoryName 'resources\app.asar')).Hash -eq $old) { throw 'Eski versiya qolgan' }
+          $a = Start-Process $exe.FullName -PassThru
+          Start-Sleep 20
+          if ($a.HasExited) { throw "Dastur yopilib qoldi: $($a.ExitCode)" }
+          if (-not (Get-ChildItem $env:APPDATA -Recurse -Filter clock.dat -ErrorAction SilentlyContinue)) { throw 'clock.dat yozilmadi' }
+          Stop-Process -Id $a.Id -Force
+          Write-Host "OK: $($exe.FullName)"
+      - name: Vaqtincha nom bilan yuklash
+        run: |
+          mv "out/${{ matrix.file }}" "out/new-${{ matrix.file }}"
+          gh release upload "$TAG" "out/new-${{ matrix.file }}" --clobber
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Eski va yangi fayllarni almashtirish
+        run: |
+          id() { gh api "repos/$GH_REPO/releases/tags/$TAG" --jq ".assets[]|select(.name==\"$1\" and .state==\"uploaded\")|.id"; }
+          ren() { gh api -X PATCH "repos/$GH_REPO/releases/assets/$1" -f name="$2" --jq .name; }
+          A=Premium-Avtotest-Setup-1.0.2.exe; B=Premium-Avtotest-Setup-1.0.2-32bit.exe
+          for f in $A $B; do test -n "$(id $f)"; test -n "$(id new-$f)"; done
+          for f in $A $B; do
+            o=$(id $f); n=$(id new-$f)
+            ren "$o" "old-31dekabr-$f"
+            ren "$n" "$f" || { ren "$o" "$f"; exit 1; }
+          done
+          gh release edit "$TAG" --notes "Windows uchun o'rnatuvchi. Sinov versiyasi 1-iyun 2027 (shu kun ham) gacha ishlaydi."
